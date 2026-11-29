@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { usePathname, useSelectedLayoutSegment } from 'next/navigation';
 import { IconBrandDiscord, IconBrandGithub } from '@tabler/icons-react';
 import {
@@ -95,17 +96,25 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
     close();
   }, [pathname, close]);
 
-  // What had the focus when the phone's navigation opened, to give it back when Escape closes it:
-  // its button, pressed from the keyboard or clicked (Safari focuses no clicked button, and then
-  // there is nothing to give back).
+  // The button that opened the phone's navigation, to give the focus back when Escape closes it.
+  // From the click's event (a site's header passes `onBurgerClick` to the button's `onClick`):
+  // Safari focuses no clicked button, so the focused element would be the page.
   const opener = useRef<HTMLElement | null>(null);
-  const toggleNavigation = useCallback(() => {
-    if (!opened) {
-      const focused = document.activeElement;
-      opener.current = focused instanceof HTMLElement && focused !== document.body ? focused : null;
-    }
-    toggle();
-  }, [opened, toggle]);
+  const toggleNavigation = useCallback(
+    (event?: { currentTarget?: unknown }) => {
+      if (!opened) {
+        const focused = document.activeElement;
+        opener.current =
+          event?.currentTarget instanceof HTMLElement
+            ? event.currentTarget
+            : focused instanceof HTMLElement && focused !== document.body
+              ? focused
+              : null;
+      }
+      toggle();
+    },
+    [opened, toggle]
+  );
 
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage({
     key: SIDEBAR_COLLAPSED_KEY,
@@ -168,11 +177,10 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
 
   // Below the breakpoint the open navigation lies over the page. The page under it is `inert`
   // while it does, so the keyboard cannot reach what nobody can see, and Escape closes it, as it
-  // would a dialog. Only from the page and the two bars: Escape in the search or a menu laid
-  // over them (portals, outside both) closes that one alone.
+  // would a dialog. Only from the shell (the skip link, the header, the navbar): Escape in the
+  // search or a menu laid over it (portals, outside it) closes that one alone.
   const sheetOpen = opened && !isDesktop;
-  const header = useRef<HTMLElement>(null);
-  const navbar = useRef<HTMLDivElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!sheetOpen) {
       return undefined;
@@ -181,9 +189,7 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
       const target = event.target as Node;
       if (
         event.key !== 'Escape' ||
-        (target !== document.body &&
-          !header.current?.contains(target) &&
-          !navbar.current?.contains(target))
+        (target !== document.body && !shell.current?.contains(target))
       ) {
         return;
       }
@@ -196,8 +202,18 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [sheetOpen, close]);
 
+  // The phone's navigation means nothing on a desktop: crossing the breakpoint closes it, or a
+  // window narrowed again (a tablet turned, a split view) would make the page `inert` under the
+  // element that has the focus.
+  useEffect(() => {
+    if (isDesktop) {
+      close();
+    }
+  }, [isDesktop, close]);
+
   return (
     <AppShell
+      ref={shell}
       header={{ height: 60 }}
       navbar={{
         width: 280,
@@ -208,18 +224,20 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
     >
       {/* First in the tab order, shown only while it has focus: past the header and the sidebar
           in one press, as Nextra's "Skip to Content" did. */}
-      <a href="#main-content" className={classes.skipLink}>
+      <a
+        href="#main-content"
+        className={classes.skipLink}
+        // The open phone navigation leaves the page `inert`: closed first, synchronously, so the
+        // browser follows the link into a page that takes the focus.
+        onClick={() => sheetOpen && flushSync(close)}
+      >
         Skip to content
       </a>
       {/* The desktop toggle, on docs pages, in the header or at the foot of the sidebar
           (`config.docs.sidebar.toggle`). At the foot, the header's is there to bring a collapsed
           sidebar back: always rendered, hidden by CSS while the sidebar is open, so a stored
           "collapsed" shows it from the first paint (SiteShell.module.css). */}
-      <AppShell.Header
-        ref={header}
-        data-toggle={togglePlacement}
-        data-collapsed={sidebarCollapsed || undefined}
-      >
+      <AppShell.Header data-toggle={togglePlacement} data-collapsed={sidebarCollapsed || undefined}>
         {banner}
         <MantineNavBar
           nav={nav}
@@ -234,7 +252,6 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
       </AppShell.Header>
 
       <AppShell.Navbar
-        ref={navbar}
         data-desktop-collapsed={desktopCollapsed || undefined}
         data-mobile-collapsed={!opened || undefined}
         // A link that stays on the page (a `#` anchor, say a sponsors section) changes no
