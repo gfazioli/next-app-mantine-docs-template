@@ -72,6 +72,44 @@ describe('SiteShell', () => {
     expect(navbar).toHaveAttribute('data-mobile-collapsed');
   });
 
+  it("keeps the phone's header links in the navbar's scrolling area, with the tree", () => {
+    const navbar = renderShell();
+    const viewport = navbar.querySelector<HTMLElement>('.mantine-ScrollArea-viewport')!;
+    expect(within(viewport).getByRole('button', { name: /Support/ })).toBeInTheDocument();
+    expect(within(viewport).getByRole('link', { name: 'Introduction' })).toBeInTheDocument();
+  });
+
+  it('closes the phone navbar on Escape, the page under it inert while it is open', async () => {
+    const navbar = renderShell();
+    const main = document.querySelector('main')!;
+    const button = screen.getByRole('button', { name: 'Open navigation' });
+    expect(main).not.toHaveAttribute('inert');
+
+    await userEvent.click(button);
+    expect(main).toHaveAttribute('inert');
+
+    // From inside the navbar: the focus goes back to the button that opened it
+    within(navbar)
+      .getByRole('button', { name: /Support/ })
+      .focus();
+    await userEvent.keyboard('{Escape}');
+    expect(navbar).toHaveAttribute('data-mobile-collapsed');
+    expect(main).not.toHaveAttribute('inert');
+    expect(button).toHaveFocus();
+  });
+
+  it('leaves Escape to a dialog laid over the open phone navbar', async () => {
+    const navbar = renderShell();
+    await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+
+    // Outside the header and the navbar, as the search's portal is
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    await userEvent.keyboard('{Escape}');
+    expect(navbar).not.toHaveAttribute('data-mobile-collapsed');
+    field.remove();
+  });
+
   it('renders a missing /docs page (the 404) as a page outside the docs', () => {
     // At /docs/missing the router renders the not-found segment, not the docs one
     mockSegment.mockReturnValue('/_not-found');
