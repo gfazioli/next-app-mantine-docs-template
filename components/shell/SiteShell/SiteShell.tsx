@@ -6,6 +6,7 @@ import { IconBrandDiscord, IconBrandGithub } from '@tabler/icons-react';
 import {
   ActionIcon,
   AppShell,
+  Box,
   Group,
   NavLink,
   ScrollArea,
@@ -94,6 +95,18 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
     close();
   }, [pathname, close]);
 
+  // What had the focus when the phone's navigation opened, to give it back when Escape closes it:
+  // its button, pressed from the keyboard or clicked (Safari focuses no clicked button, and then
+  // there is nothing to give back).
+  const opener = useRef<HTMLElement | null>(null);
+  const toggleNavigation = useCallback(() => {
+    if (!opened) {
+      const focused = document.activeElement;
+      opener.current = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+    }
+    toggle();
+  }, [opened, toggle]);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage({
     key: SIDEBAR_COLLAPSED_KEY,
     defaultValue: false,
@@ -153,6 +166,36 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
   const isDesktop = useMediaQuery(`(min-width: ${theme.breakpoints.md})`);
   const sidebarVisible = isDesktop ? !desktopCollapsed : opened;
 
+  // Below the breakpoint the open navigation lies over the page. The page under it is `inert`
+  // while it does, so the keyboard cannot reach what nobody can see, and Escape closes it, as it
+  // would a dialog. Only from the page and the two bars: Escape in the search or a menu laid
+  // over them (portals, outside both) closes that one alone.
+  const sheetOpen = opened && !isDesktop;
+  const header = useRef<HTMLElement>(null);
+  const navbar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sheetOpen) {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as Node;
+      if (
+        event.key !== 'Escape' ||
+        (target !== document.body &&
+          !header.current?.contains(target) &&
+          !navbar.current?.contains(target))
+      ) {
+        return;
+      }
+      close();
+      if (opener.current?.isConnected) {
+        opener.current.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [sheetOpen, close]);
+
   return (
     <AppShell
       header={{ height: 60 }}
@@ -172,12 +215,16 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
           (`config.docs.sidebar.toggle`). At the foot, the header's is there to bring a collapsed
           sidebar back: always rendered, hidden by CSS while the sidebar is open, so a stored
           "collapsed" shows it from the first paint (SiteShell.module.css). */}
-      <AppShell.Header data-toggle={togglePlacement} data-collapsed={sidebarCollapsed || undefined}>
+      <AppShell.Header
+        ref={header}
+        data-toggle={togglePlacement}
+        data-collapsed={sidebarCollapsed || undefined}
+      >
         {banner}
         <MantineNavBar
           nav={nav}
           burgerOpened={opened}
-          onBurgerClick={toggle}
+          onBurgerClick={toggleNavigation}
           sidebar={
             isDocs
               ? { collapsed: sidebarCollapsed, onToggle: toggleSidebar, placement: 'header' }
@@ -187,6 +234,7 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
       </AppShell.Header>
 
       <AppShell.Navbar
+        ref={navbar}
         data-desktop-collapsed={desktopCollapsed || undefined}
         data-mobile-collapsed={!opened || undefined}
         // A link that stays on the page (a `#` anchor, say a sponsors section) changes no
@@ -194,15 +242,20 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
         // Any link closes it; folders and menus are buttons, so they open and close in place.
         onClick={(event) => (event.target as HTMLElement).closest('a[href]') && close()}
       >
-        <AppShell.Section hiddenFrom="md" className={classes.mobileNav}>
-          <MobileNav nav={nav} />
-        </AppShell.Section>
-        <AppShell.Section grow component={ScrollArea} type="hover" className={classes.tree}>
-          <SidebarTree
-            tree={tree}
-            defaultMenuCollapseLevel={config.docs.sidebar.defaultMenuCollapseLevel}
-            prefetch={sidebarVisible}
-          />
+        {/* One scrolling area for the phone's header links and the tree: on a short screen (a
+            phone in landscape, the banner shown) the links alone, a menu open among them, are
+            taller than the navbar, and in a section of their own the last ones were cut off. */}
+        <AppShell.Section grow component={ScrollArea} type="hover">
+          <Box hiddenFrom="md" className={classes.mobileNav}>
+            <MobileNav nav={nav} />
+          </Box>
+          <div className={classes.tree}>
+            <SidebarTree
+              tree={tree}
+              defaultMenuCollapseLevel={config.docs.sidebar.defaultMenuCollapseLevel}
+              prefetch={sidebarVisible}
+            />
+          </div>
         </AppShell.Section>
         <AppShell.Section className={classes.navbarFooter}>
           <Group justify="space-between">
@@ -250,7 +303,7 @@ export function SiteShell({ tree, nav, banner, docsFooter, siteFooter, children 
         </AppShell.Section>
       </AppShell.Navbar>
 
-      <AppShell.Main id="main-content" className={classes.main}>
+      <AppShell.Main id="main-content" className={classes.main} inert={sheetOpen || undefined}>
         {children}
         {isDocs ? docsFooter : siteFooter}
       </AppShell.Main>
