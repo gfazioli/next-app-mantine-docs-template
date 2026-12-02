@@ -27,6 +27,18 @@ export default {
 };
 ```
 
+A titled separator may carry an icon before its title, any SVG element such as a
+[Tabler icon](https://tabler.io/icons): the sidebar sets its size and colour, and hides it from
+screen readers. JSX needs the `.tsx` extension, `content/_meta.tsx`:
+
+```tsx filename="content/_meta.tsx" copy
+import { IconBook } from '@tabler/icons-react';
+
+export default {
+  '---': { type: 'separator', title: 'Guides', icon: <IconBook /> },
+};
+```
+
 Pages left out of `_meta` follow the listed ones, alphabetically.
 
 A page's title comes from `_meta`; when it is empty, from the front matter `title`, then from the
