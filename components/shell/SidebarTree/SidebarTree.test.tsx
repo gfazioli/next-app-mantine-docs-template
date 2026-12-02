@@ -71,4 +71,22 @@ describe('SidebarTree', () => {
     expect(group).toContainElement(getByRole('link', { name: 'Getting started' }));
     expect(getByTestId('icon').parentElement).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('names a group inside a folder too', () => {
+    const nested: DocsNode[] = [
+      {
+        kind: 'folder',
+        key: 'guides',
+        title: 'Guides',
+        route: '/docs/guides',
+        children: [
+          { kind: 'separator', key: '-- basics', title: 'Basics' },
+          { kind: 'page', key: 'index', title: 'Getting started', route: '/docs' },
+        ],
+      },
+    ];
+    const { getByRole } = render(<SidebarTree tree={nested} />);
+    const group = getByRole('group', { name: 'Basics' });
+    expect(group).toContainElement(getByRole('link', { name: 'Getting started' }));
+  });
 });
