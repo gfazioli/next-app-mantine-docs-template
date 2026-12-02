@@ -60,4 +60,15 @@ describe('SidebarTree', () => {
     rerender(<SidebarTree tree={tree} />);
     expect(document.querySelector('a[href="/docs"]')).toHaveAttribute('data-prefetch', 'undefined');
   });
+
+  it('heads a group with its label, the icon hidden from assistive technology', () => {
+    const grouped: DocsNode[] = [
+      { kind: 'separator', key: '-- guide', title: 'Guide', icon: <svg data-testid="icon" /> },
+      { kind: 'page', key: 'index', title: 'Getting started', route: '/docs' },
+    ];
+    const { getByRole, getByTestId } = render(<SidebarTree tree={grouped} />);
+    const group = getByRole('group', { name: 'Guide' });
+    expect(group).toContainElement(getByRole('link', { name: 'Getting started' }));
+    expect(getByTestId('icon').parentElement).toHaveAttribute('aria-hidden', 'true');
+  });
 });
