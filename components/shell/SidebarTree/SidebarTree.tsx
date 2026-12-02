@@ -53,7 +53,8 @@ function SeparatorLabel({ node, id }: { node: DocsSeparatorNode; id?: string }) 
 
 function TreeNode({ node, route, level, collapseLevel, prefetch }: TreeNodeProps) {
   if (node.kind === 'separator') {
-    return node.title ? <SeparatorLabel node={node} /> : <Divider my="sm" mx="sm" />;
+    // a titled one heads a group in `TreeList`: only a divider reaches here
+    return <Divider my="sm" mx="sm" />;
   }
 
   if (node.kind === 'link') {
@@ -86,16 +87,13 @@ function TreeNode({ node, route, level, collapseLevel, prefetch }: TreeNodeProps
           children: classes.children,
         }}
       >
-        {node.children.map((child) => (
-          <TreeNode
-            key={child.key}
-            node={child}
-            route={route}
-            level={level + 1}
-            collapseLevel={collapseLevel}
-            prefetch={prefetch}
-          />
-        ))}
+        <TreeList
+          nodes={node.children}
+          route={route}
+          level={level + 1}
+          collapseLevel={collapseLevel}
+          prefetch={prefetch}
+        />
       </NavLink>
     );
   }
@@ -142,7 +140,7 @@ function useActiveInView(route: string) {
   return nav;
 }
 
-/** The top level in runs: what comes before the first titled separator, then one run a label. */
+/** A list in runs: what comes before the first titled separator, then one run a label. */
 function byGroup(tree: DocsNode[]) {
   const runs: { label?: DocsSeparatorNode; nodes: DocsNode[] }[] = [{ nodes: [] }];
   for (const node of tree) {
@@ -159,6 +157,25 @@ function byGroup(tree: DocsNode[]) {
  * The docs sidebar: the `content/` tree on Mantine's `NavLink`. Each titled separator heads a
  * group its label names, so a screen reader moving by links hears the group's title.
  */
+/** A list of nodes, at the top or in a folder, each titled separator heading a named group. */
+function TreeList({ nodes, ...shared }: Omit<TreeNodeProps, 'node'> & { nodes: DocsNode[] }) {
+  const groupId = useId();
+  return byGroup(nodes).map(({ label, nodes: run }, index) => {
+    const items = run.map((node) => <TreeNode key={node.key} node={node} {...shared} />);
+    if (!label) {
+      return items;
+    }
+    // from the index, not the key: a key holds spaces, which aria-labelledby reads as a list
+    const id = `${groupId}-${index}`;
+    return (
+      <div key={label.key} role="group" aria-labelledby={id}>
+        <SeparatorLabel node={label} id={id} />
+        {items}
+      </div>
+    );
+  });
+}
+
 export function SidebarTree({
   tree,
   defaultMenuCollapseLevel = 1,
@@ -166,26 +183,17 @@ export function SidebarTree({
 }: SidebarTreeProps) {
   const route = normalizeRoute(usePathname());
   const nav = useActiveInView(route);
-  const groupId = useId();
-  const shared = { route, level: 1, collapseLevel: defaultMenuCollapseLevel, prefetch };
 
   return (
     <MantineThemeProvider theme={SIDEBAR_THEME}>
       <nav ref={nav} aria-label="Docs navigation">
-        {byGroup(tree).map(({ label, nodes }, index) => {
-          const items = nodes.map((node) => <TreeNode key={node.key} node={node} {...shared} />);
-          if (!label) {
-            return items;
-          }
-          // from the index, not the key: a key holds spaces, which aria-labelledby reads as a list
-          const id = `${groupId}-${index}`;
-          return (
-            <div key={label.key} role="group" aria-labelledby={id}>
-              <SeparatorLabel node={label} id={id} />
-              {items}
-            </div>
-          );
-        })}
+        <TreeList
+          nodes={tree}
+          route={route}
+          level={1}
+          collapseLevel={defaultMenuCollapseLevel}
+          prefetch={prefetch}
+        />
       </nav>
     </MantineThemeProvider>
   );
